@@ -3,7 +3,6 @@ import { planIdParam } from "../schemas";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type {
   Payee,
-  SaveScheduledTransaction,
   ScheduledTransaction,
   Transaction,
   YnabClient,
@@ -144,27 +143,12 @@ export const planMerge = ({
   };
 };
 
-export const scheduledBody = (
-  st: ScheduledTransaction,
-  payeeId: string,
-): SaveScheduledTransaction => ({
-  account_id: st.account_id,
-  date: st.date_next,
-  amount: st.amount,
-  payee_id: payeeId,
-  category_id: st.category_id ?? null,
-  memo: st.memo ?? null,
-  flag_color: st.flag_color ?? null,
-  frequency: st.frequency,
-});
-
 const BULK_CHUNK = 100;
 
 export const applyMerge = async (
   client: YnabClient,
   planId: string,
   plan: MergePayeesResult,
-  scheduled: ScheduledTransaction[],
 ): Promise<MergePayeesResult> => {
   const targetId = plan.target.id;
   const failed = new Map<string, string>();
@@ -186,18 +170,18 @@ export const applyMerge = async (
     }
   }
 
-  const planned = new Set(
-    plan.sources.flatMap((s) => s.scheduled.map((item) => item.id)),
+  // YNAB's PUT keeps omitted fields, so only the payee is sent. Sending the
+  // rest would also reset date_first to date_next.
+  const scheduledIds = plan.sources.flatMap((s) =>
+    s.scheduled.map((t) => t.id),
   );
-  for (const st of scheduled.filter((st) => planned.has(st.id))) {
+  for (const id of scheduledIds) {
     try {
-      await client.updateScheduledTransaction(
-        planId,
-        st.id,
-        scheduledBody(st, targetId),
-      );
+      await client.updateScheduledTransaction(planId, id, {
+        payee_id: targetId,
+      });
     } catch (e) {
-      failed.set(st.id, errorMessage(e));
+      failed.set(id, errorMessage(e));
     }
   }
 
@@ -350,7 +334,7 @@ export const registerMergePayees = (
         });
         if ("error" in plan)
           return { ...text(plan.error), isError: true as const };
-        const out = apply ? await applyMerge(c, plan_id, plan, sts) : plan;
+        const out = apply ? await applyMerge(c, plan_id, plan) : plan;
         return result(renderMerge(out), out);
       } catch (e) {
         return handleError(e);

@@ -12,7 +12,6 @@ import {
   MergePayeesResultSchema,
   planMerge,
   renderMerge,
-  scheduledBody,
   type MergePayeesResult,
 } from "./merge-payees";
 
@@ -152,23 +151,8 @@ describe("planMerge", () => {
   });
 });
 
-describe("scheduledBody", () => {
-  test("carries every field over with the new payee", () => {
-    expect(scheduledBody(scheduled[0], "keep")).toEqual({
-      account_id: "acc-1",
-      date: "2026-12-01",
-      amount: -4000,
-      payee_id: "keep",
-      category_id: "cat-1",
-      memo: "membership",
-      flag_color: "red",
-      frequency: "monthly",
-    });
-  });
-});
-
 describe("applyMerge", () => {
-  test("bulk-patches payee_id only, PUTs schedules, and reports what YNAB rejected", async () => {
+  test("bulk-patches payee_id only, PUTs only the payee on schedules, and reports what YNAB rejected", async () => {
     const updateTransactionsBulk = vi.fn(
       async (_plan: string, body: { transactions: { id: string }[] }) => ({
         data: {
@@ -185,7 +169,7 @@ describe("applyMerge", () => {
       updateScheduledTransaction,
     } as unknown as YnabClient;
 
-    const out = await applyMerge(client, "plan", plan(), scheduled);
+    const out = await applyMerge(client, "plan", plan());
 
     expect(updateTransactionsBulk).toHaveBeenCalledWith("plan", {
       transactions: [
@@ -194,11 +178,10 @@ describe("applyMerge", () => {
         { id: "t3", payee_id: "keep" },
       ],
     });
-    expect(updateScheduledTransaction).toHaveBeenCalledWith(
-      "plan",
-      "s1",
-      expect.objectContaining({ payee_id: "keep" }),
-    );
+    expect(updateScheduledTransaction).toHaveBeenCalledTimes(1);
+    expect(updateScheduledTransaction).toHaveBeenCalledWith("plan", "s1", {
+      payee_id: "keep",
+    });
     expect(out.applied).toBe(true);
     const [dup1, dup2] = out.sources;
     expect(dup1.transactions.map((t) => t.id)).toEqual(["t1"]);
@@ -225,7 +208,7 @@ describe("applyMerge", () => {
       },
       updateScheduledTransaction: async () => ({}),
     } as unknown as YnabClient;
-    const out = await applyMerge(client, "plan", plan(), scheduled);
+    const out = await applyMerge(client, "plan", plan());
     expect(out.sources.flatMap((s) => s.transactions)).toEqual([]);
     expect(out.sources.flatMap((s) => s.failed.map((f) => f.id))).toEqual([
       "t1",
