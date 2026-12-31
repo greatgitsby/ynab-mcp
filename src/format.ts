@@ -1,4 +1,10 @@
-import { YnabError, fromMilli, type Category, type Transaction } from "./ynab";
+import {
+  YnabError,
+  fromMilli,
+  type Category,
+  type ScheduledTransaction,
+  type Transaction,
+} from "./ynab";
 import { fmtGoalSuffix } from "./goals";
 
 export const text = (s: string) => ({
@@ -113,3 +119,18 @@ export const fmtSplitLines = (
       const idSuffix = opts.includeIds ? ` — id ${s.id}` : "";
       return `  - ${fmtMoney(s.amount, iso)}${payee} → ${s.category_name ?? "(uncategorized)"}${memo}${idSuffix}`;
     });
+
+export const fmtScheduledLine = (
+  s: ScheduledTransaction,
+  iso: string,
+): string => {
+  const repeat = s.frequency === "never" ? "once" : s.frequency;
+  const category = s.transfer_account_id
+    ? " (transfer)"
+    : ` → ${s.category_name ?? "(uncategorized)"}`;
+  const parts = s.subtransactions.filter((p) => !p.deleted).length;
+  const split = parts ? ` (${parts}-way split)` : "";
+  const memo = s.memo ? ` "${s.memo}"` : "";
+  const flag = s.flag_color ? ` [${s.flag_color}]` : "";
+  return `${s.date_next} ${fmtMoney(s.amount, iso)} ${s.payee_name ?? "(no payee)"}${category}${split} [${s.account_name}], ${repeat}${memo}${flag}`;
+};

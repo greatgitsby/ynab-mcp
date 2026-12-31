@@ -144,7 +144,6 @@ export const planMerge = ({
   };
 };
 
-// PUT replaces the whole scheduled transaction, so every field is carried over.
 export const scheduledBody = (
   st: ScheduledTransaction,
   payeeId: string,

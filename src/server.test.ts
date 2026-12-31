@@ -44,6 +44,8 @@ afterEach(() => {
 const EXPECTED_TOOLS = [
   "assign_to_categories",
   "create_categories",
+  "create_scheduled_transactions",
+  "delete_scheduled_transactions",
   "get_category",
   "get_month",
   "get_snapshot",
@@ -64,6 +66,7 @@ const EXPECTED_TOOLS = [
   "set_category_goals",
   "triage_inbox",
   "update_categories",
+  "update_scheduled_transactions",
   "update_transactions",
 ];
 
@@ -117,6 +120,9 @@ describe("tool discovery", () => {
       "set_category_goals",
       "create_categories",
       "update_categories",
+      "create_scheduled_transactions",
+      "update_scheduled_transactions",
+      "delete_scheduled_transactions",
     ]);
     for (const t of tools) {
       expect(t.annotations?.readOnlyHint, t.name).toBe(!writes.has(t.name));
@@ -389,6 +395,29 @@ describe("tool calls", () => {
       [
         "update_categories",
         { changes: [{ category_id: "c1", name: "Claude" }] },
+      ],
+      [
+        "create_scheduled_transactions",
+        {
+          scheduled_transactions: [
+            {
+              account_id: "a1",
+              date: "2027-01-15",
+              frequency: "monthly",
+              amount_milliunits: -1000,
+            },
+          ],
+        },
+      ],
+      [
+        "update_scheduled_transactions",
+        {
+          updates: [{ scheduled_transaction_id: "s1", amount_milliunits: -1 }],
+        },
+      ],
+      [
+        "delete_scheduled_transactions",
+        { scheduled_transaction_ids: ["s1"], apply: true },
       ],
     ] as const) {
       const res = await client.callTool({ name, arguments: args });
@@ -881,6 +910,304 @@ describe("tool calls", () => {
       expect(JSON.parse(patch[1].body)).toEqual({
         category: { budgeted: 9820 },
       });
+    });
+  });
+
+  describe("scheduled transactions", () => {
+    const scheduled = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      date_first: "2026-06-01",
+      date_next: "2027-01-01",
+      frequency: "monthly",
+      amount: -150000,
+      memo: "autopay",
+      flag_color: null,
+      account_id: "a1",
+      account_name: "Checking",
+      payee_id: "p-power",
+      payee_name: "Power Co",
+      category_id: "c-elec",
+      category_name: "Electric",
+      transfer_account_id: null,
+      deleted: false,
+      subtransactions: [],
+      ...extra,
+    });
+    let store: ReturnType<typeof scheduled>[];
+    const writes = () =>
+      fetchMock.mock.calls
+        .filter(([, init]) => init?.method && init.method !== "GET")
+        .map(([u, init]) => ({
+          method: init.method,
+          path: new URL(u).pathname,
+          body: init.body ? JSON.parse(init.body) : undefined,
+        }));
+
+    beforeEach(() => {
+      store = [
+        scheduled("s-power"),
+        scheduled("s-split", {
+          payee_name: "Insurance",
+          subtransactions: [{ id: "x", amount: -1, deleted: false }],
+        }),
+        scheduled("s-gone", { deleted: true }),
+      ];
+      fetchMock.mockImplementation(async (u: string, init?: RequestInit) => {
+        const path = new URL(u).pathname.replace(/^\/v1\/plans\/[^/]+/, "");
+        const method = init?.method ?? "GET";
+        const body =
+          typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+        if (path === "/settings")
+          return json({
+            data: {
+              settings: {
+                currency_format: { iso_code: "USD", decimal_digits: 2 },
+              },
+            },
+          });
+        if (path === "/accounts")
+          return json({
+            data: {
+              accounts: [
+                { id: "a1", name: "Checking", closed: false, deleted: false },
+                {
+                  id: "a2",
+                  name: "Old Checking",
+                  closed: true,
+                  deleted: false,
+                },
+                { id: "a3", name: "Savings", closed: false, deleted: false },
+              ],
+            },
+          });
+        if (path === "/categories")
+          return json({
+            data: {
+              category_groups: [
+                {
+                  id: "g1",
+                  name: "Bills",
+                  hidden: false,
+                  deleted: false,
+                  categories: [
+                    { id: "c-elec", name: "⚡ Electric", deleted: false },
+                    { id: "c-water", name: "Water", deleted: false },
+                  ],
+                },
+              ],
+            },
+          });
+        if (path === "/scheduled_transactions" && method === "GET")
+          return json({ data: { scheduled_transactions: store } });
+        if (path === "/scheduled_transactions" && method === "POST") {
+          const st = scheduled(`s-new-${store.length}`, {
+            ...body.scheduled_transaction,
+            date_first: body.scheduled_transaction.date,
+            date_next: body.scheduled_transaction.date,
+            payee_name: body.scheduled_transaction.payee_name ?? null,
+          });
+          store.push(st);
+          return json({ data: { scheduled_transaction: st } }, 201);
+        }
+        const one = path.match(/^\/scheduled_transactions\/([^/]+)$/);
+        const i = store.findIndex((s) => s.id === one?.[1]);
+        if (one && i >= 0 && method === "PUT") {
+          const { date, ...rest } = body.scheduled_transaction;
+          store[i] = {
+            ...store[i],
+            ...rest,
+            ...(date ? { date_first: date, date_next: date } : {}),
+          };
+          return json({ data: { scheduled_transaction: store[i] } });
+        }
+        if (one && i >= 0 && method === "DELETE") {
+          store[i] = { ...store[i], deleted: true };
+          return json({ data: { scheduled_transaction: store[i] } });
+        }
+        return json(
+          { error: { id: "404.2", name: "resource_not_found" } },
+          404,
+        );
+      });
+    });
+
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const client = await connect();
+      const res = await client.callTool({ name, arguments: args });
+      expect(res.isError, JSON.stringify(res.content)).toBeFalsy();
+      return {
+        text: (res.content as Array<{ text: string }>)[0].text,
+        out: res.structuredContent as Record<string, any>,
+      };
+    };
+
+    test("create resolves account and category names and POSTs each item", async () => {
+      const { text, out } = await call("create_scheduled_transactions", {
+        scheduled_transactions: [
+          {
+            account_name: "checking",
+            category_name: "electric",
+            payee_name: "Power Co",
+            date: "2027-01-15",
+            frequency: "monthly",
+            amount_milliunits: -123450,
+            memo: "autopay",
+          },
+          {
+            account_name: "Nowhere",
+            date: "2027-01-20",
+            frequency: "yearly",
+            amount_milliunits: -1000,
+          },
+          {
+            account_id: "a3",
+            payee_id: "p-transfer-a1",
+            date: "2027-02-01",
+            frequency: "everyOtherWeek",
+            amount_milliunits: 50000,
+          },
+        ],
+      });
+      expect(writes()).toEqual([
+        {
+          method: "POST",
+          path: "/v1/plans/last-used/scheduled_transactions",
+          body: {
+            scheduled_transaction: {
+              account_id: "a1",
+              category_id: "c-elec",
+              payee_id: null,
+              payee_name: "Power Co",
+              date: "2027-01-15",
+              frequency: "monthly",
+              amount: -123450,
+              memo: "autopay",
+            },
+          },
+        },
+        {
+          method: "POST",
+          path: "/v1/plans/last-used/scheduled_transactions",
+          body: {
+            scheduled_transaction: {
+              account_id: "a3",
+              payee_id: "p-transfer-a1",
+              date: "2027-02-01",
+              frequency: "everyOtherWeek",
+              amount: 50000,
+            },
+          },
+        },
+      ]);
+      expect(out.results.map((r: { ok: boolean }) => r.ok)).toEqual([
+        true,
+        false,
+        true,
+      ]);
+      expect(out.results[1]).toEqual({
+        ok: false,
+        item: 2,
+        error: 'No account matches "Nowhere".',
+      });
+      expect(text).toContain(
+        "## Created 2 / 3 scheduled transactions (1 error)",
+      );
+      expect(text).toContain(
+        '2027-01-15 -$123.45 Power Co → Electric [Checking], monthly "autopay"',
+      );
+    });
+
+    test("update sends only the changed fields and shows before and after", async () => {
+      const { text, out } = await call("update_scheduled_transactions", {
+        updates: [
+          { scheduled_transaction_id: "s-power", amount_milliunits: -160000 },
+          {
+            scheduled_transaction_id: "s-power",
+            payee_name: "Power Company",
+            category_name: "water",
+            memo: null,
+          },
+          { scheduled_transaction_id: "s-split", amount_milliunits: -1 },
+          { scheduled_transaction_id: "s-gone", amount_milliunits: -1 },
+          { scheduled_transaction_id: "s-power" },
+        ],
+      });
+      expect(writes()).toEqual([
+        {
+          method: "PUT",
+          path: "/v1/plans/last-used/scheduled_transactions/s-power",
+          body: { scheduled_transaction: { amount: -160000 } },
+        },
+        {
+          method: "PUT",
+          path: "/v1/plans/last-used/scheduled_transactions/s-power",
+          body: {
+            scheduled_transaction: {
+              category_id: "c-water",
+              payee_id: null,
+              payee_name: "Power Company",
+              memo: null,
+            },
+          },
+        },
+      ]);
+      expect(out.results[0]).toMatchObject({
+        ok: true,
+        before: { amount: -150000 },
+        after: { amount: -160000, memo: "autopay" },
+      });
+      expect(out.results[1].before.amount).toBe(-160000);
+      expect(out.results.slice(2)).toEqual([
+        {
+          ok: false,
+          scheduled_transaction_id: "s-split",
+          error: expect.stringContaining("Is a split"),
+        },
+        {
+          ok: false,
+          scheduled_transaction_id: "s-gone",
+          error: "No such scheduled transaction.",
+        },
+        {
+          ok: false,
+          scheduled_transaction_id: "s-power",
+          error: "Nothing to change.",
+        },
+      ]);
+      expect(text).toContain(
+        "  - was: 2027-01-01 -$150.00 Power Co → Electric [Checking], monthly",
+      );
+      expect(text).toContain("  - now: 2027-01-01 -$160.00");
+    });
+
+    test("delete previews by default and deletes only with apply: true", async () => {
+      const args = { scheduled_transaction_ids: ["s-power", "s-gone"] };
+      const preview = await call("delete_scheduled_transactions", args);
+      expect(writes()).toEqual([]);
+      expect(preview.text).toContain(
+        "Preview: delete 1 scheduled transaction (nothing changed yet)",
+      );
+      expect(preview.out.results).toEqual([
+        { status: "would_delete", scheduled_transaction: store[0] },
+        { status: "not_found", scheduled_transaction_id: "s-gone" },
+      ]);
+
+      const applied = await call("delete_scheduled_transactions", {
+        ...args,
+        apply: true,
+      });
+      expect(writes()).toEqual([
+        {
+          method: "DELETE",
+          path: "/v1/plans/last-used/scheduled_transactions/s-power",
+          body: undefined,
+        },
+      ]);
+      expect(applied.out).toMatchObject({
+        applied: true,
+        results: [{ status: "deleted" }, { status: "not_found" }],
+      });
+      expect(applied.text).not.toContain("apply: true");
     });
   });
 

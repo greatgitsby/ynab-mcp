@@ -10,13 +10,15 @@ Supported: setting a category's monthly `budgeted` (`assign_to_categories`); edi
 transactions, including categorize, approve, memo, flag, `cleared`, payee, and splits
 (`update_transactions`); creating, changing, and removing category goals (`set_category_goals`); creating, renaming, and
 moving categories between groups (`create_categories`, `update_categories`); locking cleared transactions as reconciled (`reconcile_account`); and
-payee cleanup, renaming payees (`rename_payees`) and consolidating duplicates (`merge_payees`).
-`list_payees` and `review_payees` are the read companions for canonicalizing payees.
+payee cleanup, renaming payees (`rename_payees`) and consolidating duplicates (`merge_payees`);
+and creating, editing, and deleting scheduled transactions (`create_scheduled_transactions`,
+`update_scheduled_transactions`, `delete_scheduled_transactions`), so recurring bills can be set up
+from chat. `list_payees` and `review_payees` are the read companions for canonicalizing payees.
 
-Excluded: creating manual transactions, deletes (payees included), scheduled transaction edits other
-than a merge re-pointing their payee, and hiding categories, which the API can't do (see
-[YNAB API](./ynab-api.md)). Adding any of these is a scope decision for the maintainer,
-not an implementation detail. Mistakes are fixed by another write, never by deleting.
+Excluded: creating manual transactions, deletes other than of scheduled transactions (payees
+included), and hiding categories, which the API can't do (see [YNAB API](./ynab-api.md)). Adding
+any of these is a scope decision for the maintainer, not an implementation detail. Mistakes in
+entered transactions are fixed by another write, never by deleting.
 
 ## Shape
 
@@ -57,13 +59,14 @@ not an implementation detail. Mistakes are fixed by another write, never by dele
   per-item error listing the candidates; a filter on a read takes every match instead.
 - **Annotations.** Writes are `destructiveHint: true` (they overwrite prior values) and
   `idempotentHint: true`, except `assign_to_categories`, whose `add_milliunits` repeats.
-- **No connector-side safety layer** beyond the write gate, with two exceptions. The client's per-call
+- **No connector-side safety layer** beyond the write gate, with three exceptions. The client's per-call
   approval is the human in the loop, and it works because the arguments show the change. A client
-  that auto-approves tool calls removes it. `merge_payees` and `set_category_goals` are the exceptions,
-  previewing unless called with `apply: true`, so the approval of the apply call follows a preview
-  the user has seen. A merge's arguments are two payee ids that can stand for hundreds of
-  transactions. A goal change's arguments don't show the goal it replaces, and the API can't
-  rebuild most goals it removes (see [Goals](#goals)).
+  that auto-approves tool calls removes it. `merge_payees`, `set_category_goals`, and
+  `delete_scheduled_transactions` are the exceptions, previewing unless called with `apply: true`,
+  so the approval of the apply call follows a preview the user has seen. A merge's arguments are
+  two payee ids that can stand for hundreds of transactions. A goal change's arguments don't show
+  the goal it replaces, and the API can't rebuild most goals it removes (see [Goals](#goals)). A
+  delete's arguments are bare ids.
 
 ## Payee merges
 
@@ -78,6 +81,16 @@ running it again.
 
 `rename_payees` refuses a name another live payee already has: two payees with one name can't be
 told apart, and the user meant a merge.
+
+## Scheduled transactions
+
+Create and update don't preview: their arguments show the whole change, and a mistake is undone by
+another update or a delete. Create is not idempotent, so its description tells the model to list
+first. Update sends only the fields given, which YNAB's PUT keeps the rest of, and shows each one
+before and after. It refuses a split, because the body can't carry subtransactions and the API
+can't re-create one if YNAB drops them. It checks ids against the live list first, because YNAB
+accepts a PUT on a deleted scheduled transaction. Delete takes splits, and its preview says the API
+can't re-create them.
 
 ## Goals
 

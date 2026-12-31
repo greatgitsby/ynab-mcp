@@ -3,7 +3,7 @@ import { dateParam, includeIdsParam, planIdParam } from "../schemas";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { ScheduledTransaction, YnabClient } from "../ynab";
 import { ScheduledTransactionSchema } from "../wire";
-import { result, handleError, fmtMoney } from "../format";
+import { result, handleError, fmtScheduledLine } from "../format";
 
 export const ScheduledTransactionListSchema = z.object({
   iso: z.string(),
@@ -31,14 +31,10 @@ export const renderScheduledTransactionList = (
 ): string => {
   if (!list.scheduled_transactions.length) return "No scheduled transactions.";
   return list.scheduled_transactions
-    .map((s) => {
-      const repeat = s.frequency === "never" ? "once" : s.frequency;
-      const category = s.transfer_account_id
-        ? " (transfer)"
-        : ` → ${s.category_name ?? "(uncategorized)"}`;
-      const idSuffix = opts.includeIds ? ` — id ${s.id}` : "";
-      return `- ${s.date_next} ${fmtMoney(s.amount, list.iso)} ${s.payee_name ?? "(no payee)"}${category} [${s.account_name}], ${repeat}${idSuffix}`;
-    })
+    .map(
+      (s) =>
+        `- ${fmtScheduledLine(s, list.iso)}${opts.includeIds ? ` — id ${s.id}` : ""}`,
+    )
     .join("\n");
 };
 

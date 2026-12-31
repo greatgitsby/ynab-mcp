@@ -153,7 +153,7 @@ describe("planMerge", () => {
 });
 
 describe("scheduledBody", () => {
-  test("carries every field over, since PUT replaces the whole scheduled transaction", () => {
+  test("carries every field over with the new payee", () => {
     expect(scheduledBody(scheduled[0], "keep")).toEqual({
       account_id: "acc-1",
       date: "2026-12-01",

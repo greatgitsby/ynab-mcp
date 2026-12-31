@@ -320,7 +320,13 @@ export class YnabClient {
       data: { scheduled_transactions: ScheduledTransaction[] };
     }>("GET", `/plans/${seg(planId)}/scheduled_transactions`);
   }
-  // A full replace: fields left out are cleared, not kept.
+  createScheduledTransaction(planId: string, body: NewScheduledTransaction) {
+    return this.request<{
+      data: { scheduled_transaction: ScheduledTransaction };
+    }>("POST", `/plans/${seg(planId)}/scheduled_transactions`, {
+      scheduled_transaction: body,
+    });
+  }
   updateScheduledTransaction(
     planId: string,
     scheduledTransactionId: string,
@@ -332,6 +338,14 @@ export class YnabClient {
       "PUT",
       `/plans/${seg(planId)}/scheduled_transactions/${seg(scheduledTransactionId)}`,
       { scheduled_transaction: body },
+    );
+  }
+  deleteScheduledTransaction(planId: string, scheduledTransactionId: string) {
+    return this.request<{
+      data: { scheduled_transaction: ScheduledTransaction };
+    }>(
+      "DELETE",
+      `/plans/${seg(planId)}/scheduled_transactions/${seg(scheduledTransactionId)}`,
     );
   }
 
@@ -380,17 +394,45 @@ export interface SaveTransactionWithId extends SaveTransactionFields {
   id: string;
 }
 
-// YNAB's `SaveScheduledTransaction`. It has no subtransactions, so a split
-// scheduled transaction can't be written through the API.
+export const SCHEDULED_FREQUENCIES = [
+  "never",
+  "daily",
+  "weekly",
+  "everyOtherWeek",
+  "twiceAMonth",
+  "every4Weeks",
+  "monthly",
+  "everyOtherMonth",
+  "every3Months",
+  "every4Months",
+  "twiceAYear",
+  "yearly",
+  "everyOtherYear",
+] as const;
+export type ScheduledFrequency = (typeof SCHEDULED_FREQUENCIES)[number];
+
+// YNAB's `SaveScheduledTransaction`. A PUT keeps omitted fields and clears
+// those sent as null. It has no subtransactions, so a split scheduled
+// transaction can't be written through the API.
 export interface SaveScheduledTransaction {
+  account_id?: string;
+  date?: string;
+  amount?: number;
+  payee_id?: string | null;
+  payee_name?: string | null;
+  category_id?: string | null;
+  memo?: string | null;
+  flag_color?: string | null;
+  frequency?: string;
+}
+
+// The spec marks only account_id and date required, but YNAB refuses a
+// create without frequency.
+export interface NewScheduledTransaction extends SaveScheduledTransaction {
   account_id: string;
   date: string;
   amount: number;
-  payee_id: string | null;
-  category_id: string | null;
-  memo: string | null;
-  flag_color: string | null;
-  frequency: string;
+  frequency: ScheduledFrequency;
 }
 
 // The goal fields of YNAB's `SaveCategory`, the only ones the connector sends.

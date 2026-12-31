@@ -31,9 +31,17 @@ explain. Domain meaning is in the [glossary](./glossary.md).
   internal "Split" category. Splitting a plain transaction keeps its id, `import_id`, `cleared`, and
   `approved`, and setting a split parent's other fields works. Parts that don't sum to the amount
   are a 400, and any 400 row fails the whole bulk PATCH. Checked against v1.91 on a test plan.
-- **Updating a scheduled transaction is a full `PUT`.** Omitted fields are cleared, `date` (the next
-  occurrence) must be in the future per the spec, and the body has no `subtransactions`, so split
-  scheduled transactions can't be written.
+- **Scheduled transaction writes differ from the spec** (checked against v1.95 on a test plan):
+  - `PUT` keeps omitted fields, even `account_id` and `date`, which the spec marks required, and
+    clears a field sent as `null`. An empty body is a 400.
+  - `payee_name` is read only when `payee_id` is `null`. On a `PUT` that omits `payee_id`, the old
+    payee stays and the name is dropped with a 200.
+  - Setting `date` moves both `date_next` and `date_first`.
+  - `date` may be up to a week in the past, not only in the future, and at most five years ahead.
+  - `POST` without `frequency` is a 400, though the spec makes it optional.
+  - `PUT` on a deleted scheduled transaction returns 200, while `GET` returns 404. A repeated
+    `DELETE` returns 200.
+  - The body has no `subtransactions`, so split scheduled transactions can't be created or written.
 - **Categories can't be hidden or deleted through the API.** `PATCH /categories/{id}` drops `hidden`
   without an error (a body with only `hidden` is a 400, "param is missing"), and moving a category
   into the internal Hidden Categories group is refused. There is no `DELETE`. Checked against v1.91.

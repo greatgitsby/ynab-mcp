@@ -3,6 +3,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { buildServer } from "../src/server";
 import type { FixtureCategory, FixtureTx } from "./fixtures/subscription-scan";
+import type { FixtureScheduled } from "./fixtures/scheduled-bills";
 
 export const TODAY = "2026-11-22";
 
@@ -94,10 +95,92 @@ const wireCategory = (c: FixtureCategory, txs: FixtureTx[], month: string) => {
   };
 };
 
+const wireScheduled = (s: FixtureScheduled) => {
+  const account = s.account ?? "Checking";
+  return {
+    id: s.id,
+    date_first: s.date_next,
+    date_next: s.date_next,
+    frequency: s.frequency,
+    amount: s.amount,
+    memo: s.memo ?? null,
+    flag_color: null,
+    flag_name: null,
+    account_id: accountId(account),
+    account_name: account,
+    payee_id: payeeId(s.payee),
+    payee_name: s.payee,
+    category_id: s.category && categoryId(s.category),
+    category_name: s.category,
+    transfer_account_id: null,
+    deleted: false,
+    subtransactions: [],
+  };
+};
+
+export interface Write {
+  method: string;
+  path: string;
+  body: any;
+}
+
+// Writes touch only scheduled transactions: the evals grade what a tool
+// sends, and the fake keeps just enough state for a later read to see it.
+const fakeWrite = (
+  method: string,
+  path: string,
+  body: any,
+  scheduled: ReturnType<typeof wireScheduled>[],
+) => {
+  if (path === "/scheduled_transactions" && method === "POST") {
+    const b = body.scheduled_transaction;
+    const st = {
+      ...wireScheduled({
+        id: `st-new-${scheduled.length}`,
+        date_next: b.date,
+        frequency: b.frequency,
+        amount: b.amount,
+        payee: b.payee_name ?? "",
+        category: null,
+      }),
+      ...b,
+    };
+    scheduled.push(st);
+    return json({ data: { scheduled_transaction: st } }, 201);
+  }
+  const one = path.match(/^\/scheduled_transactions\/([^/]+)$/);
+  const i = scheduled.findIndex((s) => s.id === one?.[1] && !s.deleted);
+  if (i < 0)
+    return json({ error: { id: "404.2", name: "resource_not_found" } }, 404);
+  if (method === "PUT") {
+    const { date, ...rest } = body.scheduled_transaction;
+    scheduled[i] = {
+      ...scheduled[i],
+      ...rest,
+      ...(date ? { date_first: date, date_next: date } : {}),
+    };
+  }
+  if (method === "DELETE") scheduled[i] = { ...scheduled[i], deleted: true };
+  return json({ data: { scheduled_transaction: scheduled[i] } });
+};
+
 const fakeYnab =
-  (txs: FixtureTx[], cats: FixtureCategory[]) => async (u: string | URL) => {
+  (
+    txs: FixtureTx[],
+    cats: FixtureCategory[],
+    scheduled: ReturnType<typeof wireScheduled>[],
+    writes: Write[],
+  ) =>
+  async (u: string | URL, init?: RequestInit) => {
     const url = new URL(String(u));
     const path = url.pathname.replace(/^\/v1\/plans\/[^/]+/, "");
+    const method = init?.method ?? "GET";
+    if (method !== "GET") {
+      const body =
+        typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      writes.push({ method, path, body });
+      return fakeWrite(method, path, body, scheduled);
+    }
     if (path === "/settings")
       return json({
         data: {
@@ -151,7 +234,11 @@ const fakeYnab =
       });
     }
     if (path === "/scheduled_transactions")
-      return json({ data: { scheduled_transactions: [] } });
+      return json({
+        data: {
+          scheduled_transactions: scheduled.filter((s) => !s.deleted),
+        },
+      });
     const one = path.match(/^\/transactions\/([^/]+)$/);
     if (one) {
       const t = txs.find((x) => x.id === one[1]);
@@ -202,19 +289,28 @@ export interface CallResult {
 
 const realFetch = globalThis.fetch;
 
-export const plan = (txs: FixtureTx[], cats: FixtureCategory[]) => {
+export const plan = (
+  txs: FixtureTx[],
+  cats: FixtureCategory[],
+  opts: { scheduled?: FixtureScheduled[]; canWrite?: boolean } = {},
+) => {
   let client: Client;
+  let writes: Write[] = [];
   return {
     async install() {
       setSystemTime(new Date(`${TODAY}T18:00:00Z`));
-      globalThis.fetch = vi.fn(fakeYnab(txs, cats)) as unknown as typeof fetch;
+      writes = [];
+      const scheduled = (opts.scheduled ?? []).map(wireScheduled);
+      globalThis.fetch = vi.fn(
+        fakeYnab(txs, cats, scheduled, writes),
+      ) as unknown as typeof fetch;
       const [c, s] = InMemoryTransport.createLinkedPair();
       await buildServer({
         ynabUserId: "eval",
         ynabAccessToken: "eval",
         ynabRefreshToken: "eval",
         ynabExpiresAt: Math.floor(Date.now() / 1000) + 7200,
-        canWrite: false,
+        canWrite: opts.canWrite ?? false,
       }).connect(s);
       client = new Client({ name: "eval", version: "0.0.0" });
       await client.connect(c);
@@ -224,6 +320,9 @@ export const plan = (txs: FixtureTx[], cats: FixtureCategory[]) => {
     uninstall() {
       setSystemTime();
       globalThis.fetch = realFetch;
+    },
+    writes() {
+      return writes;
     },
     async tools() {
       return (await client.listTools()).tools;

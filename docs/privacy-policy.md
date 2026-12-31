@@ -19,14 +19,14 @@ read and write access. That gives the Connector access to:
 - Category goals (targets): read and edit (create, change, remove)
 - Transactions and split transactions: read and edit (categorize, approve,
   memo, flag, mark cleared or reconciled, set payee, split across categories)
+- Scheduled transactions: read, create, edit, and delete
 - Monthly summaries: read
 - Each category's budgeted amount per month: read and edit (move money
   between categories, fund from Ready to Assign)
 - Your YNAB user ID, used as an internal identifier (see below)
 
-The Connector does not create new transactions, delete anything, hide
-categories, or manage scheduled transactions beyond pointing them at a
-merged payee. YNAB's
+The Connector does not create new transactions, delete anything other than
+scheduled transactions, or hide categories. YNAB's
 OAuth grants full access or none. If you want read-only access, don't
 authorize the Connector, or revoke its access in YNAB at any time (see
 "Revoking access and deleting data" below). Connections authorized before
