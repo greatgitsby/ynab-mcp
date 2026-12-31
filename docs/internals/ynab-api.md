@@ -46,12 +46,15 @@ authoritative: probe a write on the test plan before trusting it, and record wha
 - **Categories can't be hidden or deleted through the API.** `PATCH /categories/{id}` drops `hidden`
   without an error (a body with only `hidden` is a 400, "param is missing"), and moving a category
   into the internal Hidden Categories group is refused. There is no `DELETE`. Checked against v1.91.
-- **Category names needn't be unique.** `POST /categories` and a rename via `PATCH` accept a name
-  another category already has.
+- **Category and group names needn't be unique.** `POST /categories` and a rename via `PATCH` accept a name
+  another category already has; `PATCH /category_groups/{id}` does the same for groups. Its 50-character
+  limit counts code points, not UTF-16 units. Checked against v1.95.
 - **A category group's `internal` flag doesn't mean YNAB owns it.** Groups made from YNAB's starter
   template, which users rename and fill, also read `internal: true`. YNAB itself refuses to put a
   category in Internal Master Category, Credit Card Payments, or Hidden Categories ("category group
-  cannot be an internal category group"), so don't filter on the flag. Checked against v1.91.
+  cannot be an internal category group"), so don't filter on the flag. Renaming one of those three
+  groups is a 400 ("internal category groups cannot be updated"); renaming a starter group works.
+  Checked against v1.91 and v1.95.
 - **Category goal `PATCH` traps** (v1.89, checked against a test plan):
   - `goal_target: null` removes the goal. The category then reads `goal_type: null`,
     `goal_target: 0`, not `null`.

@@ -236,6 +236,13 @@ export class YnabClient {
       { category: body },
     );
   }
+  updateCategoryGroup(planId: string, groupId: string, body: { name: string }) {
+    return this.request<{ data: { category_group: CategoryGroup } }>(
+      "PATCH",
+      `/plans/${seg(planId)}/category_groups/${seg(groupId)}`,
+      { category_group: body },
+    );
+  }
   getMonthCategory(planId: string, month: string, categoryId: string) {
     return this.request<{ data: { category: Category } }>(
       "GET",

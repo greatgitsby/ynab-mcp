@@ -66,6 +66,7 @@ const EXPECTED_TOOLS = [
   "set_category_goals",
   "triage_inbox",
   "update_categories",
+  "update_category_groups",
   "update_scheduled_transactions",
   "update_transactions",
 ];
@@ -120,6 +121,7 @@ describe("tool discovery", () => {
       "set_category_goals",
       "create_categories",
       "update_categories",
+      "update_category_groups",
       "create_scheduled_transactions",
       "update_scheduled_transactions",
       "delete_scheduled_transactions",
@@ -395,6 +397,10 @@ describe("tool calls", () => {
       [
         "update_categories",
         { changes: [{ category_id: "c1", name: "Claude" }] },
+      ],
+      [
+        "update_category_groups",
+        { changes: [{ category_group_id: "g1", name: "Claude" }] },
       ],
       [
         "create_scheduled_transactions",

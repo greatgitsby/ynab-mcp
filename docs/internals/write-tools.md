@@ -9,7 +9,7 @@ stays in the "review and clean up" lane, not manual data entry.
 Supported: setting a category's monthly `budgeted` (`assign_to_categories`); editing existing
 transactions, including categorize, approve, memo, flag, `cleared`, payee, and splits
 (`update_transactions`); creating, changing, and removing category goals (`set_category_goals`); creating, renaming, and
-moving categories between groups (`create_categories`, `update_categories`); locking cleared transactions as reconciled (`reconcile_account`); and
+moving categories between groups (`create_categories`, `update_categories`); renaming category groups (`update_category_groups`); locking cleared transactions as reconciled (`reconcile_account`); and
 payee cleanup, renaming payees (`rename_payees`) and consolidating duplicates (`merge_payees`);
 and creating, editing, and deleting scheduled transactions (`create_scheduled_transactions`,
 `update_scheduled_transactions`, `delete_scheduled_transactions`), so recurring bills can be set up
@@ -108,7 +108,8 @@ a mistaken one is renamed or the user deletes it in YNAB. Both refuse a name ano
 already has, hidden ones included, because YNAB accepts duplicates and the model then can't tell
 them apart when categorizing. A goal on a new category goes through `goalBody`, the same rules
 `set_category_goals` applies to a category without a goal. Hiding is left out because the API can't
-do it; the tool descriptions send the user to YNAB for it.
+do it; the tool descriptions send the user to YNAB for it. `update_category_groups` follows the same
+rules for group names; the API can rename a group but not create, hide, or delete one.
 
 ## Write access
 

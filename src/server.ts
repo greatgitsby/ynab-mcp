@@ -22,6 +22,7 @@ import { registerMergePayees } from "./tools/merge-payees";
 import { registerSetCategoryGoals } from "./tools/set-category-goals";
 import { registerCreateCategories } from "./tools/create-categories";
 import { registerUpdateCategories } from "./tools/update-categories";
+import { registerUpdateCategoryGroups } from "./tools/update-category-groups";
 import { registerQueryTransactions } from "./tools/query-transactions";
 import { registerGetSnapshot } from "./tools/get-snapshot";
 import { registerCreateScheduledTransactions } from "./tools/create-scheduled-transactions";
@@ -37,7 +38,7 @@ const INSTRUCTIONS =
   "Start with get_snapshot for a compact overview (Ready to Assign, inbox, overspent and underfunded, account balances, recent imports), or triage_inbox for the same inbox as full YNAB objects. get_month shows this month's categories; its `only` and `compact` options trim it. " +
   "query_transactions is the workhorse for transactions: compact rows, any number of account, category, and payee filters by name or id, text search, paging, and group_by payee, category, month, or account with count, total, typical amount, and first and last date. list_transactions returns full YNAB transaction objects for one scope." +
   "list_scheduled_transactions shows upcoming bills and transfers that are not yet in balances. list_money_movements shows assignments and moves between categories, including money taken from savings goals. review_payees finds duplicate and little-used payees. " +
-  "Write tools (assign_to_categories, set_category_goals, create_categories, update_categories, update_transactions, reconcile_account, rename_payees, merge_payees, create_scheduled_transactions, update_scheduled_transactions, delete_scheduled_transactions) edit category amounts and goals, create, rename, and move categories, edit existing transactions, reconcile an account against a statement, rename or consolidate payees, and create, edit, and delete scheduled transactions such as recurring bills. assign_to_categories and update_transactions accept category names as well as ids, and report Ready to Assign and category balances after the write; assign_to_categories also adds or subtracts, funds goals, funds every underfunded goal except named ones, and has dry_run. merge_payees, set_category_goals, and delete_scheduled_transactions preview unless called with apply: true. YNAB's API can't hide or delete categories; the user does that in YNAB. They need a connection with write scope; if one returns a \"read-only\" error, ask the user to disconnect and reconnect the connector in their MCP client.";
+  "Write tools (assign_to_categories, set_category_goals, create_categories, update_categories, update_category_groups, update_transactions, reconcile_account, rename_payees, merge_payees, create_scheduled_transactions, update_scheduled_transactions, delete_scheduled_transactions) edit category amounts and goals, create, rename, and move categories, rename category groups, edit existing transactions, reconcile an account against a statement, rename or consolidate payees, and create, edit, and delete scheduled transactions such as recurring bills. assign_to_categories and update_transactions accept category names as well as ids, and report Ready to Assign and category balances after the write; assign_to_categories also adds or subtracts, funds goals, funds every underfunded goal except named ones, and has dry_run. merge_payees, set_category_goals, and delete_scheduled_transactions preview unless called with apply: true. YNAB's API can't hide or delete categories; the user does that in YNAB. They need a connection with write scope; if one returns a \"read-only\" error, ask the user to disconnect and reconnect the connector in their MCP client.";
 
 export const buildServer = (props: Props): McpServer => {
   const server = new McpServer(
@@ -88,6 +89,7 @@ export const buildServer = (props: Props): McpServer => {
   registerSetCategoryGoals(server, getClient, getProps);
   registerCreateCategories(server, getClient, getProps);
   registerUpdateCategories(server, getClient, getProps);
+  registerUpdateCategoryGroups(server, getClient, getProps);
   registerQueryTransactions(server, getClient);
   registerGetSnapshot(server, getClient);
   registerCreateScheduledTransactions(server, getClient, getProps);
