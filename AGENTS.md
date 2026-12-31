@@ -14,13 +14,14 @@ Think of these instructions as good defaults, not hard rules. The developer's pr
 4. **Pruning `wrangler.jsonc` migrations.** Keep both migration entries, including the `v2` `deleted_classes` one. Cloudflare replays the history by tag.
 5. **Writing to a real plan.** Try writes only against a dedicated test plan. See [development](docs/operations/development.md#calling-ynab-directly).
 6. **Widening the write surface quietly.** Manual transaction creation and deletes other than of scheduled transactions are excluded on purpose. Scheduled transactions are writable only through `create_scheduled_transactions`, `update_scheduled_transactions`, and `delete_scheduled_transactions` (and `merge_payees` re-pointing a payee). Category goals are writable only through `set_category_goals`, and category names and groups only through `create_categories` and `update_categories`. See [write tools](docs/internals/write-tools.md).
-7. **Pushing to `master`.** Every push to `master` deploys to production: CI runs type-check, lint, format check, and tests, then `wrangler deploy`. Push there only when asked; otherwise work on a branch.
+7. **Pushing to `master`.** Every push to `master` deploys to production: CI runs `bun audit`, type-check, lint, format check, and tests, then `wrangler deploy`. Push there only when asked; otherwise work on a branch.
 
 ## Commands
 
 ```bash
 bun run dev          # wrangler dev on localhost:8787
-bun check            # type-check worker code, then tests and evals
+bun check            # type-check worker code, then test and eval code; runs nothing
+bun run eval         # replay agent runs against a fixture plan; not in CI
 bun run lint         # oxlint
 bun fmt              # format; CI runs bun fmt --check
 bun test             # bun's test runner, outside workerd
@@ -31,7 +32,10 @@ Local setup and the YNAB token helper: [development](docs/operations/development
 
 ## Verifying
 
-- Run `bun check`, `bun run lint`, `bun fmt --check`, and `bun test` before you push.
+- A fresh worktree has no `node_modules`; run `bun install --frozen-lockfile` first, or every import fails to type-check.
+- Run `bun audit --audit-level=high`, `bun check`, `bun run lint`, `bun fmt --check`, `bun test`, and `bun run eval` before you push.
+- CI fails on any new high advisory, even in a transitive dev dependency your change never touched, and then skips the deploy. `bun audit fix` bumps within ranges; a package pinned exactly by a dependency needs an `overrides` entry in `package.json` (see [development](docs/operations/development.md#dependency-overrides)).
+- YNAB's OpenAPI spec is wrong about some writes. Before relying on a write's behavior, try it on the test plan and record what differs in [YNAB API](docs/internals/ynab-api.md).
 - Test behavior that can break: compute logic, goal interpretation, request bodies, response interpretation, batch errors, and the `canWrite` gate. Leave out tests for what types already guarantee, render copy, and wiring.
 - Extend before you add. Add a fixture row or assertion to the existing case when one fits.
 - Every read tool's compute test parses its fixture result through the tool's zod schema. The SDK throws on a mismatch at call time.

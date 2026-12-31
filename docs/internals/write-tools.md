@@ -134,4 +134,5 @@ fields. The caller must supply the statement balance.
 ## Testing
 
 Unit tests mock `YnabClient` and cover request bodies, response interpretation, per-item errors,
-and the write gate. There is no live test; try write changes by hand against a test plan.
+and the write gate. There is no live test in CI; try write changes against a test plan, through the
+tools as in [development](../operations/development.md#running-tools-against-the-test-plan).

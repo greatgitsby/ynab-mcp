@@ -2,6 +2,12 @@
 
 First-time Cloudflare and YNAB app setup is in the [README](../../README.md#one-time-setup).
 
+## Worktrees
+
+`node_modules`, `.dev.vars`, and `.dev.vars.tokens` are not in git, so a new worktree has none of
+them. Run `bun install --frozen-lockfile`, and run the token helper from the main checkout: it
+changes to its own repo root to find its files.
+
 ## Local Worker
 
 ```bash
@@ -47,10 +53,29 @@ The helper adds the bearer header, refreshes when the saved expiry has passed, a
 a 401. Extra arguments after the path go to `curl`.
 
 `patch`, `put`, and `post` write to YNAB. Point them only at a separate test plan, never a real one.
+There is no `delete` subcommand; extra arguments go to `curl`, so
+`./scripts/ynab.sh api "/plans/$PLAN_ID/scheduled_transactions/$ID" -X DELETE` deletes.
+
+A write that takes a `payee_name` YNAB can't match creates a payee, and the API can't delete
+payees. Give test payees a recognizable prefix so the user can remove them in YNAB's Manage Payees.
+
+## Running tools against the test plan
+
+To exercise the real tool code against YNAB, skip OAuth: build the server in-process with
+`buildServer` and a real access token from `.dev.vars.tokens`, connect a client over
+`InMemoryTransport` as `connect()` in `src/server.test.ts` does, and pass the test plan's id as
+`plan_id` on every call instead of relying on `last-used`. Run the script from outside the repo so
+nothing lands in git, and delete what it creates before you finish.
 
 ## Evals
 
 `bun run eval` runs `evals/*.eval.ts`: failures from real agent runs, replayed through the MCP client against a fixture plan with the clock frozen. They grade the outcome an agent needs, so a new case can land failing before its fix; that is why they stay out of `bun test`. Add a failure as a fixture row plus one `test`. Build fixtures from a read-only look at a real plan; never write to one.
+
+## Dependency overrides
+
+`overrides` in `package.json` lifts `ws` to 8.23.2: `miniflare` pins `ws` exactly, and even the
+newest `wrangler` (4.177.0) pins a version with high advisories, which fails CI's `bun audit`.
+Remove the override once `wrangler`'s `miniflare` pins `ws` 8.23.2 or later.
 
 ## Deploying
 

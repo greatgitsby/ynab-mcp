@@ -1,7 +1,8 @@
 # YNAB API traps
 
 Wire-level behavior of `https://api.ynab.com/v1` that the code depends on and the source cannot
-explain. Domain meaning is in the [glossary](./glossary.md).
+explain. Domain meaning is in the [glossary](./glossary.md). The published OpenAPI spec is not
+authoritative: probe a write on the test plan before trusting it, and record what differs here.
 
 - **Use `/plans` paths.** Since v1.79 resources are `/plans/{plan_id}/...` with response keys
   `plans` / `plan` / `default_plan`. The old `/budgets` paths still answer but are undocumented.
