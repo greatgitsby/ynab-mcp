@@ -73,9 +73,9 @@ nothing lands in git, and delete what it creates before you finish.
 
 ## Dependency overrides
 
-`overrides` in `package.json` lifts `ws` to 8.23.2: `miniflare` pins `ws` exactly, and even the
+`overrides` in `package.json` lifts `ws` to 8.23.4: `miniflare` pins `ws` exactly, and even the
 newest `wrangler` (4.177.0) pins a version with high advisories, which fails CI's `bun audit`.
-Remove the override once `wrangler`'s `miniflare` pins `ws` 8.23.2 or later.
+Remove the override once `wrangler`'s `miniflare` pins `ws` 8.23.4 or later.
 
 ## Deploying
 
